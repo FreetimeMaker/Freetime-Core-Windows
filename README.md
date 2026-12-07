@@ -19,7 +19,7 @@ The automated checks use temporary files and fake HTTP handlers and do not start
 Install `Freetime.Core.Windows` from your NuGet feed once it has been published, or point NuGet to the local package folder produced by `dotnet pack`:
 
 ```sh
-dotnet add package Freetime.Core.Windows --version 0.1.0-preview.1
+dotnet add package Freetime.Core.Windows --version 1.0.0
 ```
 
 Use a WinUI 3 host targeting `net10.0-windows10.0.26100.0` or a compatible later target. The package references Windows App SDK 2.7.0; the host configures WinUI and Windows App Runtime deployment. Keep the host's Windows SDK build tools reference (or install the Windows SDK for the target platform); the library does not redistribute build tooling as a direct dependency. Create UI controls on the UI thread. The application owns its package identity and app-private storage directory.
@@ -63,13 +63,5 @@ Use `FreetimeUpdater` with an `IWindowsReleaseSource` for the app's Windows chan
     ```sh
     dotnet pack Freetime-Core-Windows.csproj -c Release -o Output/nuget
     ```
-
-3. After reviewing the package, publish the `.nupkg` with a NuGet.org API key authorized for `Freetime.Core.Windows`. Store the key in your environment or CI secret store, not in the repository. For the current preview version, run in PowerShell:
-
-    ```powershell
-    dotnet nuget push Output/nuget/Freetime.Core.Windows.0.1.0-preview.1.nupkg --source https://api.nuget.org/v3/index.json --api-key $env:NUGET_API_KEY
-    ```
-
-    Keep the matching `.snupkg` alongside the `.nupkg` so the push can upload symbols too. Verify package ID availability or ownership before the first upload.
 
 Licensed under GPL-3.0; see `LICENSE`.
