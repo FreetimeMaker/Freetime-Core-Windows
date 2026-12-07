@@ -6,12 +6,19 @@
     <UseWinUI>true</UseWinUI>
     <WinUISDKReferences>false</WinUISDKReferences>
     <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <DefaultItemExcludes
+        >$(DefaultItemExcludes);sample/**;tests/**;.upstream-port/**</DefaultItemExcludes>
     <AppendRuntimeIdentifierToOutputPath
         >false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.Windows.SDK.BuildTools" Version="*" />
-    <PackageReference Include="Microsoft.WindowsAppSDK" Version="*" />
+    <PackageReference
+            Include="Microsoft.Windows.SDK.BuildTools"
+            Version="10.0.28000.3231"
+        />
+    <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+
   </ItemGroup>
 </Project>
