@@ -1,5 +1,5 @@
 <Solution>
   <Project Path="Freetime-Core-Windows.csproj" />
-  <Project Path="sample/Freetime.Core.Sample.csproj" />
+
   <Project Path="tests/Freetime.Core.Tests.csproj" />
 </Solution>

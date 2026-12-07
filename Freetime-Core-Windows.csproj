@@ -7,8 +7,24 @@
     <WinUISDKReferences>false</WinUISDKReferences>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <DefaultItemExcludes
-        >$(DefaultItemExcludes);sample/**;tests/**;.upstream-port/**</DefaultItemExcludes>
+    <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
+    <IsPackable>true</IsPackable>
+    <PackageId>Freetime.Core.Windows</PackageId>
+    <Version>1.0.0</Version>
+    <Authors>Freetime Maker</Authors>
+    <Title>Freetime Core for Windows</Title>
+    <Description
+        >Native WinUI 3 libraries for themes, browsing, donations, notifications, game services, the Luma Store catalog, and Windows update checks.</Description>
+    <PackageTags>winui;winui3;windows;freetime</PackageTags>
+    <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
+    <PackageReadmeFile>README.md</PackageReadmeFile>
+    <PackageProjectUrl
+        >https://github.com/FreetimeMaker/Freetime-Core-Windows</PackageProjectUrl>
+    <RepositoryUrl
+        >https://github.com/FreetimeMaker/Freetime-Core-Windows.git</RepositoryUrl>
+    <RepositoryType>git</RepositoryType>
+    <IncludeSymbols>true</IncludeSymbols>
+    <SymbolPackageFormat>snupkg</SymbolPackageFormat>
     <AppendRuntimeIdentifierToOutputPath
         >false</AppendRuntimeIdentifierToOutputPath>
   </PropertyGroup>
@@ -17,8 +33,10 @@
     <PackageReference
             Include="Microsoft.Windows.SDK.BuildTools"
             Version="10.0.28000.3231"
+            PrivateAssets="all"
         />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
+    <None Update="README.md" Pack="true" PackagePath="/" />
 
   </ItemGroup>
 </Project>
