@@ -14,26 +14,27 @@ public static partial class FreetimeBrowser
     /// The host allowlist applies to navigation, not every network subresource.
     /// </remarks>
     public static FrameworkElement CreateEmbeddedPanel(
-        string initialUrl, BrowserOptions? options = null,
-        string title = "Browser", bool javaScriptEnabled = false,
-        Action? onClose = null)
+        string initialUrl,
+        BrowserOptions? options = null,
+        string title = "Browser",
+        bool javaScriptEnabled = false,
+        Action? onClose = null
+    )
     {
         options ??= new(Mode: BrowserMode.InApp);
         // Keep the same policy for the lifetime of the panel, even if the caller
         // later mutates the collection supplied to BrowserOptions.
-        var policy =
-            options with { AllowedHosts = options.AllowedHosts?.ToArray() };
+        var policy = options with { AllowedHosts = options.AllowedHosts?.ToArray() };
         var initial = ParseAllowed(initialUrl, policy);
         var panel = new Grid { RowSpacing = 8 };
-        panel.RowDefinitions.Add(
-            new RowDefinition { Height = GridLength.Auto });
-        panel.RowDefinitions.Add(
-            new RowDefinition { Height =
-                                    new GridLength(1, GridUnitType.Star) });
+        panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
+        panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(
+            1,
+            GridUnitType.Star
+        ) });
 
         var chrome = new StackPanel { Spacing = 6 };
-        var commands = new StackPanel { Orientation = Orientation.Horizontal,
-                                        Spacing = 8 };
+        var commands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var back = new Button { Content = "Back", IsEnabled = false };
         commands.Children.Add(back);
         if (onClose is not null)
@@ -42,12 +43,9 @@ public static partial class FreetimeBrowser
             close.Click += (_, _) => onClose();
             commands.Children.Add(close);
         }
-        var heading =
-            new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap };
-        var address = new TextBlock { Text = initial?.AbsoluteUri ?? "",
-                                      TextWrapping = TextWrapping.Wrap };
-        var progress = new ProgressBar { IsIndeterminate = true,
-                                         Visibility = Visibility.Collapsed };
+        var heading = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap };
+        var address = new TextBlock { Text = initial?.AbsoluteUri ?? "", TextWrapping = TextWrapping.Wrap };
+        var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
         chrome.Children.Add(commands);
         chrome.Children.Add(heading);
@@ -68,7 +66,7 @@ public static partial class FreetimeBrowser
         back.Click += (_, _) =>
         {
             if (activeView is { CanGoBack : true } view)
-                view.GoBack();
+            view.GoBack();
         };
 
         void ReleaseView()
@@ -88,7 +86,7 @@ public static partial class FreetimeBrowser
         panel.Loaded += async (_, _) =>
         {
             if (activeView is not null)
-                return;
+            return;
 
             WebView2? view = null;
             try
@@ -104,11 +102,9 @@ public static partial class FreetimeBrowser
                 panel.Children.Add(view);
                 await view.EnsureCoreWebView2Async();
                 if (activeView != view)
-                    return;
+                return;
 
-                var core =
-                    view.CoreWebView2 ?? throw new InvalidOperationException(
-                                             "WebView2 did not initialize.");
+                var core = view.CoreWebView2 ?? throw new InvalidOperationException("WebView2 did not initialize.");
                 var settings = core.Settings;
                 settings.IsScriptEnabled = javaScriptEnabled;
                 settings.IsWebMessageEnabled = false;
@@ -137,8 +133,10 @@ public static partial class FreetimeBrowser
                     progress.Visibility = Visibility.Visible;
                     status.Text = "";
                 };
-                core.FrameNavigationStarting += (_, args) => args.Cancel =
-                    !IsAllowed(args.Uri, policy);
+                core.FrameNavigationStarting += (
+                    _,
+                    args
+                ) => args.Cancel = !IsAllowed(args.Uri, policy);
                 core.NewWindowRequested += (_, args) =>
                 {
                     args.Handled = true;
@@ -149,62 +147,62 @@ public static partial class FreetimeBrowser
                         return;
                     }
                     // Reuse this view after the popup request has been suppressed.
-                    panel.DispatcherQueue.TryEnqueue(
-                        () =>
-                        {
-                            if (activeView == view)
-                                core.Navigate(target.AbsoluteUri);
-                        });
+                    panel.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (activeView == view)
+                        core.Navigate(target.AbsoluteUri);
+                    });
                 };
-                core.LaunchingExternalUriScheme += (_, args) => args.Cancel =
-                    true;
+                core.LaunchingExternalUriScheme += (
+                    _,
+                    args
+                ) => args.Cancel = true;
                 core.DownloadStarting += (_, args) =>
                 {
                     args.Cancel = true;
                     args.Handled = true;
-                    status.Text =
-                        "Downloads are disabled in the embedded browser.";
+                    status.Text = "Downloads are disabled in the embedded browser.";
                 };
                 core.PermissionRequested += (_, args) =>
                 {
                     args.SavesInProfile = false;
                     args.State = CoreWebView2PermissionState.Deny;
                 };
-                core.HistoryChanged += (_, _) => back.IsEnabled =
-                    core.CanGoBack;
+                core.HistoryChanged += (
+                    _,
+                    _
+                ) => back.IsEnabled = core.CanGoBack;
                 core.DocumentTitleChanged += (_, _) =>
                 {
-                    heading.Text = string.IsNullOrWhiteSpace(core.DocumentTitle)
-                                       ? title
-                                       : core.DocumentTitle;
+                    heading.Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? title : core.DocumentTitle;
                 };
                 core.SourceChanged += (_, _) =>
                 {
                     if (ParseAllowed(core.Source, policy) is {} source)
-                        address.Text = source.AbsoluteUri;
+                    address.Text = source.AbsoluteUri;
                 };
                 core.NavigationCompleted += (_, args) =>
                 {
                     if (navigationId != args.NavigationId)
-                        return;
+                    return;
                     navigationId = null;
                     progress.Visibility = Visibility.Collapsed;
                     if (!args.IsSuccess && string.IsNullOrEmpty(status.Text))
-                        status.Text =
-                            $"Could not load the page ({args.WebErrorStatus}).";
+                    status.Text = $"Could not load the page ({args.WebErrorStatus}).";
                 };
                 core.Navigate(initial.AbsoluteUri);
             }
             catch (Exception)
             {
                 if (activeView != view)
-                    return;
+                return;
                 ReleaseView();
-                status.Text = "Could not start the embedded browser. Check " +
-                              "that the WebView2 Runtime is installed.";
+                status.Text = "Could not start the embedded browser. Check " + "that the WebView2 Runtime is installed.";
                 if (policy.AllowExternalFallback)
-                    fallback.Content =
-                        CreateExternalPanel(initial.AbsoluteUri, policy);
+                fallback.Content = CreateExternalPanel(
+                    initial.AbsoluteUri,
+                    policy
+                );
             }
         };
         return panel;

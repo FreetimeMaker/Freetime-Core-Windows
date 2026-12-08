@@ -8,25 +8,29 @@ namespace Freetime.Design;
 
 public static class FreetimeTheme
 {
-    public static ElementTheme Resolve(FreetimePreferencesState settings,
-                                       TimeOnly localTime) =>
-        settings.ThemeMode switch {
-            ThemeMode.Light => ElementTheme.Light,
-            ThemeMode.Dark or ThemeMode.Oled => ElementTheme.Dark,
-            ThemeMode.AutoTime => ResolveAutomatic(localTime.Hour,
-                                                   settings.LightHour,
-                                                   settings.DarkHour),
-            _ => ElementTheme.Default,
-        };
+    public static ElementTheme Resolve(
+        FreetimePreferencesState settings,
+        TimeOnly localTime
+    ) => settings.ThemeMode switch {
+    ThemeMode.Light => ElementTheme.Light, ThemeMode.Dark or ThemeMode.Oled => ElementTheme.Dark, ThemeMode.AutoTime => ResolveAutomatic(
+        localTime.Hour,
+        settings.LightHour,
+        settings.DarkHour
+    ), _ => ElementTheme.Default, };
 
-    public static void Apply(FrameworkElement root,
-                             FreetimePreferencesState settings) =>
-        root.RequestedTheme = Resolve(settings,
-                                      TimeOnly.FromDateTime(DateTime.Now));
+    public static void Apply(
+        FrameworkElement root,
+        FreetimePreferencesState settings
+    ) => root.RequestedTheme = Resolve(
+        settings,
+        TimeOnly.FromDateTime(DateTime.Now)
+    );
 
     // The host owns the background of this theme surface while the binding is active.
-    public static IDisposable Bind(Grid root,
-                                   Func<FreetimePreferencesState> settings)
+    public static IDisposable Bind(
+        Grid root,
+        Func<FreetimePreferencesState> settings
+    )
     {
         var originalBackground = root.Background;
         var originalTheme = root.RequestedTheme;
@@ -37,10 +41,7 @@ public static class FreetimeTheme
         {
             var state = settings();
             Apply(root, state);
-            root.Background =
-                state.ThemeMode == ThemeMode.Oled && !accessibility.HighContrast
-                    ? black
-                    : originalBackground;
+            root.Background = state.ThemeMode == ThemeMode.Oled && !accessibility.HighContrast ? black : originalBackground;
         }
         timer.Tick += (_, _) => Refresh();
         RoutedEventHandler loaded = (_, _) =>
@@ -53,22 +54,24 @@ public static class FreetimeTheme
         root.Unloaded += unloaded;
         Refresh();
         if (root.IsLoaded)
-            timer.Start();
+        timer.Start();
         return new ThemeBinding(() =>
-                                {
-                                    timer.Stop();
-                                    root.Loaded -= loaded;
-                                    root.Unloaded -= unloaded;
-                                    root.Background = originalBackground;
-                                    root.RequestedTheme = originalTheme;
-                                });
+        {
+            timer.Stop();
+            root.Loaded -= loaded;
+            root.Unloaded -= unloaded;
+            root.Background = originalBackground;
+            root.RequestedTheme = originalTheme;
+        });
     }
 
     private sealed class ThemeBinding(Action detach) : IDisposable
     {
         private Action? cleanup = detach;
-        public void Dispose() =>
-            Interlocked.Exchange(ref cleanup, null)?.Invoke();
+        public void Dispose() => Interlocked.Exchange(
+            ref cleanup,
+            null
+        )?.Invoke();
     }
 
     private static ElementTheme ResolveAutomatic(int hour, int light, int dark)
@@ -76,9 +79,8 @@ public static class FreetimeTheme
         light = Math.Clamp(light, 0, 23);
         dark = Math.Clamp(dark, 0, 23);
         if (dark == light)
-            return ElementTheme.Default;
-        var isDark = dark > light ? hour >= dark || hour < light
-                                  : hour >= dark && hour < light;
+        return ElementTheme.Default;
+        var isDark = dark > light ? hour >= dark || hour < light : hour >= dark && hour < light;
         return isDark ? ElementTheme.Dark : ElementTheme.Light;
     }
 }
