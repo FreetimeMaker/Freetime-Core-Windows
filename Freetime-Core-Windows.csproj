@@ -10,20 +10,18 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);tests/**</DefaultItemExcludes>
     <IsPackable>true</IsPackable>
     <PackageId>Freetime.Core.Windows</PackageId>
-    <Version>1.0.0</Version>
+    <Version>1.1.0</Version>
     <Authors>Freetime Maker</Authors>
     <Copyright>Copyright © 2026 Freetime Maker</Copyright>
     <Title>Freetime Core for Windows</Title>
     <Description
         >Native WinUI 3 libraries for themes, browsing, donations, notifications, game services, the Luma Store catalog, and Windows update checks.</Description>
     <PackageTags>winui;winui3;windows;freetime</PackageTags>
-    <PackageReleaseNotes>Initial NuGet release of the native WinUI 3 port.
-- Core: app metadata and local JSON preferences.
-- Design and Browser: Fluent themes, Acrylic navigation, and embedded WebView2.
-- Donations and Store: wallet and QR helpers, plus read-only Luma Store access.
-- Notifications: in-process polling and Windows notification delivery.
-- Games: contracts for host-provided backends.
-- Updater: Windows release checks without automatic installation.</PackageReleaseNotes>
+    <PackageReleaseNotes>Aligns the Windows SDK with Freetime Core 4.2.0.
+- Adds local diagnostics, adaptive navigation, and reusable loading, empty, offline, and error views.
+- Adds document loading states, retry, and host handling of blocked WebView2 navigations.
+- Improves accessibility fallbacks for floating navigation without removing existing C# entry points.
+See CHANGELOG.md for details.</PackageReleaseNotes>
     <PackageLicenseExpression>GPL-3.0-only</PackageLicenseExpression>
     <PackageReadmeFile>README.md</PackageReadmeFile>
     <PackageProjectUrl
@@ -44,7 +42,7 @@
             PrivateAssets="all"
         />
     <PackageReference Include="Microsoft.WindowsAppSDK" Version="2.7.0" />
-    <None Update="README.md" Pack="true" PackagePath="/" />
+    <None Update="README.md;CHANGELOG.md" Pack="true" PackagePath="/" />
 
   </ItemGroup>
 </Project>

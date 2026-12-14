@@ -18,6 +18,18 @@ Check(FreetimeBrowser.IsAllowed("http://example.org", strict with { AllowHttp = 
 Check(await FreetimeBrowser.OpenAsync("https://example.org", strict, uri => Task.FromResult(uri.Host == "example.org")), "In-app routing");
 Check(!await FreetimeBrowser.OpenAsync("https://example.org", strict), "No implicit external fallback");
 
+var report = FreetimeDiagnostics.CreateReport(new Dictionary<FreetimeModule, FreetimeModuleStatus>
+{
+    [FreetimeModule.Store] = FreetimeModuleStatus.Available,
+    [FreetimeModule.Browser] = (FreetimeModuleStatus)42,
+});
+Check(report == "freetime-diagnostics: 1\nsdk-version: 4.2.0\nplatform: Windows\nmodule.core: Unknown\nmodule.browser: Unknown\nmodule.design: Unknown\nmodule.donations: Unknown\nmodule.freetime-warn: Unknown\nmodule.games: Unknown\nmodule.notifications: Unknown\nmodule.store: Available\nmodule.updater: Unknown\n", "Stable, whitelisted diagnostic report");
+Check(FreetimeDiagnostics.FromId("store") == FreetimeModule.Store, "Stable diagnostic module ID");
+Check(DesignAdaptiveNavigation.ResolveNavigationType(599) == DesignNavigationType.BottomBar, "Compact navigation");
+Check(DesignAdaptiveNavigation.ResolveNavigationType(600) == DesignNavigationType.Rail, "Navigation rail boundary");
+Check(DesignAdaptiveNavigation.ResolveNavigationType(840) == DesignNavigationType.Drawer, "Navigation drawer boundary");
+Check(DesignAdaptiveNavigation.ResolveSelectedIndex(new[] { "one", "two" }, "missing") == -1, "No implicit selection");
+
 var settings = new FreetimePreferencesState();
 Check(FreetimeTheme.Resolve(settings, new(7, 0)) == ElementTheme.Light, "Light boundary");
 Check(FreetimeTheme.Resolve(settings, new(19, 0)) == ElementTheme.Dark, "Dark boundary");

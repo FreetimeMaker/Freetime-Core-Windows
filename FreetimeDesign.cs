@@ -6,6 +6,30 @@ using Windows.UI.ViewManagement;
 
 namespace Freetime.Design;
 
+public sealed record DesignAccessibilitySettings(
+    bool ReduceTransparency = false,
+    bool ReduceMotion = false,
+    bool HighContrast = false
+)
+{
+    public bool GlassEffectsEnabled => !ReduceTransparency && !ReduceMotion && !HighContrast;
+
+    public static DesignAccessibilitySettings FromPreferences(FreetimePreferencesState preferences) => new(
+        preferences.ReduceTransparency,
+        preferences.ReduceMotion,
+        preferences.HighContrast
+    );
+
+    internal DesignAccessibilitySettings WithWindowsSettings(
+        UISettings ui,
+        bool systemHighContrast
+    ) => new(
+        ReduceTransparency || !ui.AdvancedEffectsEnabled,
+        ReduceMotion || !ui.AnimationsEnabled,
+        HighContrast || systemHighContrast
+    );
+}
+
 public static class FreetimeTheme
 {
     public static ElementTheme Resolve(
@@ -41,7 +65,7 @@ public static class FreetimeTheme
         {
             var state = settings();
             Apply(root, state);
-            root.Background = state.ThemeMode == ThemeMode.Oled && !accessibility.HighContrast ? black : originalBackground;
+            root.Background = state.ThemeMode == ThemeMode.Oled && !state.HighContrast && !accessibility.HighContrast ? black : originalBackground;
         }
         timer.Tick += (_, _) => Refresh();
         RoutedEventHandler loaded = (_, _) =>

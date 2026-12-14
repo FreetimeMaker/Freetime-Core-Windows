@@ -5,6 +5,7 @@ namespace Freetime.Core;
 public static class FreetimeSdk
 {
     public const string Name = "Freetime Core";
+    public const string Version = "4.2.0";
 }
 
 public sealed record FreetimeAppInfo(

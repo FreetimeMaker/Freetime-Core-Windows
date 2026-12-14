@@ -7,6 +7,8 @@ namespace Freetime.Browser;
 
 public static partial class FreetimeBrowser
 {
+    private enum LoadState { Idle, Starting, Navigating, DocumentReady, Loaded, Failed }
+
     /// <summary>Creates a WinUI browser panel on the host UI thread.</summary>
     /// <remarks>
     /// The host supplies the layout and can remove the panel from its close callback.
@@ -19,23 +21,46 @@ public static partial class FreetimeBrowser
         string title = "Browser",
         bool javaScriptEnabled = false,
         Action? onClose = null
+    ) => CreateEmbeddedPanel(
+        initialUrl,
+        options,
+        title,
+        javaScriptEnabled,
+        onClose,
+        null
+    );
+
+    /// <summary>Creates a browser panel with an optional notification for blocked top-level navigation.</summary>
+    /// <remarks>The callback receives an untrusted URL. The panel cancels the navigation and never launches it externally.</remarks>
+    public static FrameworkElement CreateEmbeddedPanel(
+        string initialUrl,
+        BrowserOptions? options,
+        string title,
+        bool javaScriptEnabled,
+        Action? onClose,
+        Action<string>? onExternalNavigation
     )
     {
         options ??= new(Mode: BrowserMode.InApp);
-        // Keep the same policy for the lifetime of the panel, even if the caller
-        // later mutates the collection supplied to BrowserOptions.
         var policy = options with { AllowedHosts = options.AllowedHosts?.ToArray() };
         var initial = ParseAllowed(initialUrl, policy);
+        Uri? current = initial;
+        WebView2? activeView = null;
+        LoadState state = LoadState.Idle;
+        bool launchPending = false;
+        int lifetime = 0;
+
         var panel = new Grid { RowSpacing = 8 };
         panel.RowDefinitions.Add(new RowDefinition { Height = GridLength.Auto });
         panel.RowDefinitions.Add(new RowDefinition { Height = new GridLength(
             1,
             GridUnitType.Star
         ) });
-
         var chrome = new StackPanel { Spacing = 6 };
         var commands = new StackPanel { Orientation = Orientation.Horizontal, Spacing = 8 };
         var back = new Button { Content = "Back", IsEnabled = false };
+        var external = new Button { Content = "Open in browser", IsEnabled = initial is not null };
+        var retry = new Button { Content = "Retry", Visibility = Visibility.Collapsed };
         commands.Children.Add(back);
         if (onClose is not null)
         {
@@ -43,30 +68,74 @@ public static partial class FreetimeBrowser
             close.Click += (_, _) => onClose();
             commands.Children.Add(close);
         }
+        commands.Children.Add(external);
+        commands.Children.Add(retry);
         var heading = new TextBlock { Text = title, TextWrapping = TextWrapping.Wrap };
         var address = new TextBlock { Text = initial?.AbsoluteUri ?? "", TextWrapping = TextWrapping.Wrap };
-        var progress = new ProgressBar { IsIndeterminate = true, Visibility = Visibility.Collapsed };
+        var progress = new ProgressBar { Visibility = Visibility.Collapsed };
         var status = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var notice = new TextBlock { TextWrapping = TextWrapping.Wrap };
+        var externalStatus = new TextBlock { TextWrapping = TextWrapping.Wrap };
         chrome.Children.Add(commands);
         chrome.Children.Add(heading);
         chrome.Children.Add(address);
         chrome.Children.Add(progress);
         chrome.Children.Add(status);
+        chrome.Children.Add(notice);
+        chrome.Children.Add(externalStatus);
         panel.Children.Add(chrome);
 
-        if (initial is null)
+        void SetState(LoadState next, string message = "")
         {
-            status.Text = "URL is not allowed by BrowserOptions.";
-            return panel;
+            state = next;
+            status.Text = message;
+            retry.Visibility = next == LoadState.Failed ? Visibility.Visible : Visibility.Collapsed;
+            progress.Visibility = next is LoadState.Starting or LoadState.Navigating or LoadState.DocumentReady ? Visibility.Visible : Visibility.Collapsed;
+            progress.IsIndeterminate = next == LoadState.Starting;
+            // WebView2 reports document milestones, not byte or percentage progress.
+            progress.Value = next switch { LoadState.DocumentReady => 75, LoadState.Loaded => 100, _ => 0 };
         }
 
-        var fallback = new ContentControl();
-        chrome.Children.Add(fallback);
-        WebView2? activeView = null;
+        void SetCurrent(Uri? url)
+        {
+            if (current?.AbsoluteUri != url?.AbsoluteUri)
+            externalStatus.Text = "";
+            current = url;
+            address.Text = url?.AbsoluteUri ?? "";
+            external.IsEnabled = url is not null && !launchPending;
+        }
+
         back.Click += (_, _) =>
         {
-            if (activeView is { CanGoBack : true } view)
+            if (activeView is { CanGoBack: true } view)
             view.GoBack();
+        };
+        external.Click += async (_, _) =>
+        {
+            if (current is not { } target || launchPending)
+            return;
+            var requestLifetime = lifetime;
+            launchPending = true;
+            external.IsEnabled = false;
+            externalStatus.Text = "";
+            string message;
+            try
+            {
+                message = await OpenExternalAsync(
+                    target.AbsoluteUri,
+                    policy
+                ) ? "" : "No browser handled the URL.";
+            }
+            catch (Exception ex)
+            {
+                message = ex.Message;
+            }
+            if (requestLifetime != lifetime)
+            return;
+            launchPending = false;
+            external.IsEnabled = current is not null;
+            if (current?.AbsoluteUri == target.AbsoluteUri)
+            externalStatus.Text = message;
         };
 
         void ReleaseView()
@@ -74,7 +143,6 @@ public static partial class FreetimeBrowser
             var view = activeView;
             activeView = null;
             back.IsEnabled = false;
-            progress.Visibility = Visibility.Collapsed;
             if (view is not null)
             {
                 panel.Children.Remove(view);
@@ -82,20 +150,35 @@ public static partial class FreetimeBrowser
             }
         }
 
-        panel.Unloaded += (_, _) => ReleaseView();
-        panel.Loaded += async (_, _) =>
+        void FailStart()
+        {
+            ReleaseView();
+            SetState(
+                LoadState.Failed,
+                "Could not start the embedded browser. Check that the WebView2 Runtime is installed."
+            );
+        }
+
+        async Task StartViewAsync()
         {
             if (activeView is not null)
             return;
+            if (current is not { } target)
+            {
+                SetState(
+                    LoadState.Failed,
+                    "URL is not allowed by BrowserOptions."
+                );
+                return;
+            }
 
+            var startLifetime = lifetime;
             WebView2? view = null;
             try
             {
-                fallback.Content = null;
-                status.Text = "";
+                notice.Text = "";
                 heading.Text = title;
-                address.Text = initial.AbsoluteUri;
-                progress.Visibility = Visibility.Visible;
+                SetState(LoadState.Starting);
                 view = new WebView2();
                 activeView = view;
                 Grid.SetRow(view, 1);
@@ -115,95 +198,199 @@ public static partial class FreetimeBrowser
                 settings.AreDefaultScriptDialogsEnabled = false;
                 settings.IsBuiltInErrorPageEnabled = false;
 
+                // Each fresh WebView is its own generation. IDs distinguish overlapping
+                // documents, including retries of the very same URL.
                 ulong? navigationId = null;
+                bool processLost = false;
+                bool OwnsView() => activeView == view && !processLost;
+                bool OwnsDocument(ulong id) => OwnsView() && navigationId == id;
+
                 core.NavigationStarting += (_, args) =>
                 {
-                    if (!IsAllowed(args.Uri, policy))
+                    var destination = ParseAllowed(args.Uri, policy);
+                    if (!OwnsView() || destination is null)
                     {
                         args.Cancel = true;
-                        if (navigationId == args.NavigationId)
+                        if (!OwnsView())
+                        return;
+                        const string blocked = "Navigation blocked by browser policy.";
+                        if (navigationId == args.NavigationId || navigationId is null)
                         {
                             navigationId = null;
-                            progress.Visibility = Visibility.Collapsed;
+                            notice.Text = "";
+                            SetState(LoadState.Failed, blocked);
                         }
-                        status.Text = "Navigation blocked by browser policy.";
+                        else notice.Text = blocked;
+                        onExternalNavigation?.Invoke(args.Uri);
                         return;
                     }
+                    var sameAttempt = navigationId == args.NavigationId;
                     navigationId = args.NavigationId;
-                    progress.Visibility = Visibility.Visible;
-                    status.Text = "";
+                    SetCurrent(destination);
+                    notice.Text = "";
+                    if (!sameAttempt)
+                    SetState(LoadState.Navigating);
                 };
                 core.FrameNavigationStarting += (
                     _,
                     args
-                ) => args.Cancel = !IsAllowed(args.Uri, policy);
+                ) => args.Cancel = !OwnsView() || !IsAllowed(args.Uri, policy);
                 core.NewWindowRequested += (_, args) =>
                 {
                     args.Handled = true;
-                    var target = ParseAllowed(args.Uri, policy);
-                    if (target is null || !args.IsUserInitiated)
+                    if (!OwnsView())
+                    return;
+                    var destination = ParseAllowed(args.Uri, policy);
+                    if (destination is null || !args.IsUserInitiated)
                     {
-                        status.Text = "New window blocked by browser policy.";
+                        notice.Text = "New window blocked by browser policy.";
                         return;
                     }
-                    // Reuse this view after the popup request has been suppressed.
                     panel.DispatcherQueue.TryEnqueue(() =>
                     {
-                        if (activeView == view)
-                        core.Navigate(target.AbsoluteUri);
+                        if (OwnsView())
+                        core.Navigate(destination.AbsoluteUri);
                     });
                 };
                 core.LaunchingExternalUriScheme += (
                     _,
                     args
                 ) => args.Cancel = true;
+                core.ServerCertificateErrorDetected += (
+                    _,
+                    args
+                ) => args.Action = CoreWebView2ServerCertificateErrorAction.Cancel;
                 core.DownloadStarting += (_, args) =>
                 {
                     args.Cancel = true;
                     args.Handled = true;
-                    status.Text = "Downloads are disabled in the embedded browser.";
+                    if (OwnsView())
+                    notice.Text = "Downloads are disabled in the embedded browser.";
                 };
                 core.PermissionRequested += (_, args) =>
                 {
                     args.SavesInProfile = false;
                     args.State = CoreWebView2PermissionState.Deny;
                 };
-                core.HistoryChanged += (
-                    _,
-                    _
-                ) => back.IsEnabled = core.CanGoBack;
+                core.HistoryChanged += (_, _) =>
+                {
+                    if (OwnsView())
+                    back.IsEnabled = core.CanGoBack;
+                };
                 core.DocumentTitleChanged += (_, _) =>
                 {
+                    if (OwnsView())
                     heading.Text = string.IsNullOrWhiteSpace(core.DocumentTitle) ? title : core.DocumentTitle;
                 };
-                core.SourceChanged += (_, _) =>
+                core.SourceChanged += (_, args) =>
                 {
-                    if (ParseAllowed(core.Source, policy) is {} source)
-                    address.Text = source.AbsoluteUri;
+                    // New-document URLs come from the ID-bearing navigation events.
+                    if (OwnsView() && !args.IsNewDocument && navigationId is null && ParseAllowed(
+                        core.Source,
+                        policy
+                    ) is { } source)
+                    SetCurrent(source);
+                };
+                core.DOMContentLoaded += (_, args) =>
+                {
+                    if (OwnsDocument(args.NavigationId))
+                    SetState(LoadState.DocumentReady);
                 };
                 core.NavigationCompleted += (_, args) =>
                 {
-                    if (navigationId != args.NavigationId)
+                    if (!OwnsDocument(args.NavigationId))
                     return;
                     navigationId = null;
-                    progress.Visibility = Visibility.Collapsed;
-                    if (!args.IsSuccess && string.IsNullOrEmpty(status.Text))
-                    status.Text = $"Could not load the page ({args.WebErrorStatus}).";
+                    back.IsEnabled = core.CanGoBack;
+                    if (args.HttpStatusCode >= 400)
+                    SetState(
+                        LoadState.Failed,
+                        $"Could not load the page (HTTP {args.HttpStatusCode})."
+                    );
+                    else if (!args.IsSuccess)
+                    SetState(
+                        LoadState.Failed,
+                        $"Could not load the page ({args.WebErrorStatus})."
+                    );
+                    else
+                    {
+                        if (ParseAllowed(core.Source, policy) is { } source)
+                        SetCurrent(source);
+                        SetState(LoadState.Loaded);
+                    }
                 };
-                core.Navigate(initial.AbsoluteUri);
+                core.ProcessFailed += (_, args) =>
+                {
+                    if (!OwnsView() || args.ProcessFailedKind is not
+                    (CoreWebView2ProcessFailedKind.BrowserProcessExited or CoreWebView2ProcessFailedKind.RenderProcessExited))
+                    return;
+                    processLost = true;
+                    back.IsEnabled = false;
+                    SetState(
+                        LoadState.Failed,
+                        "The embedded browser process exited."
+                    );
+                    retry.IsEnabled = false;
+                    // Close outside the WebView callback; leave Retry to create the replacement.
+                    panel.DispatcherQueue.TryEnqueue(() =>
+                    {
+                        if (activeView != view)
+                        return;
+                        ReleaseView();
+                        retry.IsEnabled = true;
+                    });
+                };
+                core.Navigate(target.AbsoluteUri);
             }
-            catch (Exception)
+            catch (Exception) when (startLifetime == lifetime && activeView == view)
             {
-                if (activeView != view)
-                return;
-                ReleaseView();
-                status.Text = "Could not start the embedded browser. Check " + "that the WebView2 Runtime is installed.";
-                if (policy.AllowExternalFallback)
-                fallback.Content = CreateExternalPanel(
-                    initial.AbsoluteUri,
-                    policy
-                );
+                FailStart();
             }
+            catch (Exception) when (startLifetime != lifetime || activeView != view)
+            {
+                // Initialization can fail after the panel has already released this view.
+            }
+        }
+
+        retry.Click += async (_, _) =>
+        {
+            if (state != LoadState.Failed)
+            return;
+            if (activeView?.CoreWebView2 is { } core && current is { } target)
+            {
+                notice.Text = "";
+                SetState(LoadState.Starting);
+                try
+                {
+                    if (ParseAllowed(
+                        core.Source,
+                        policy
+                    )?.AbsoluteUri == target.AbsoluteUri)
+                    core.Reload();
+                    else core.Navigate(target.AbsoluteUri);
+                }
+                catch (Exception)
+                {
+                    FailStart();
+                }
+            }
+            else await StartViewAsync();
+        };
+        panel.Unloaded += (_, _) =>
+        {
+            lifetime++;
+            launchPending = false;
+            retry.IsEnabled = true;
+            ReleaseView();
+            SetState(LoadState.Idle);
+        };
+        panel.Loaded += async (_, _) =>
+        {
+            if (activeView is not null)
+            return;
+            SetCurrent(initial);
+            externalStatus.Text = "";
+            await StartViewAsync();
         };
         return panel;
     }

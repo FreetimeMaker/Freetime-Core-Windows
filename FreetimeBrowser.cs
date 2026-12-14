@@ -47,6 +47,15 @@ public static partial class FreetimeBrowser
         return (options.Mode == BrowserMode.External || options.AllowExternalFallback) && await Launcher.LaunchUriAsync(uri);
     }
 
+    /// <summary>Explicitly opens an allowed URL in the system browser, independent of fallback settings.</summary>
+    public static Task<bool> OpenExternalAsync(
+        string url,
+        BrowserOptions? options = null
+    ) => OpenAsync(
+        url,
+        (options ?? new()) with { Mode = BrowserMode.External }
+    );
+
     public static FrameworkElement CreateExternalPanel(
         string url,
         BrowserOptions? options = null
@@ -64,10 +73,9 @@ public static partial class FreetimeBrowser
             button.IsEnabled = false;
             try
             {
-                status.Text = await OpenAsync(
+                status.Text = await OpenExternalAsync(
                     url,
-                    (options ?? new())
-                    with { Mode = BrowserMode.External }
+                    options
                 ) ? "" : "No browser handled the URL.";
             }
             catch (Exception ex)
