@@ -1,5 +1,11 @@
 # Changelog
 
+## 2.0.0
+
+### Removed
+
+- **Breaking:** Removed the public Luma Games API. Luma Store is unchanged. The `games` ID remains in the diagnostics format for compatibility.
+
 ## 1.1.0
 
 ### Added
